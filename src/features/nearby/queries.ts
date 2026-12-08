@@ -1,12 +1,12 @@
+import { nearbyMosques, type MasjidInfo } from '@/features/masjidbox/api';
 import { queryOptions } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
-import { matchMosque } from './match';
-import { fetchNearbyMosques, type NearbyMosque } from './overpass';
 
 const WEEK = 7 * 24 * 3600_000;
 
 export type Point = { lat: number; lng: number };
+export type NearbyMosque = MasjidInfo & Point;
 export type Position =
   { status: 'locating' | 'denied' | 'failed' } | { status: 'ready'; at: Point; area: Point };
 
@@ -38,18 +38,22 @@ export function usePosition(): Position {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-// The public OpenStreetMap server can take ~30 s, so a lookup is kept for a week.
+/** Great-circle distance in metres. */
+export function distanceMetres(a: Point, b: Point) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+// Mosques don't move, so a lookup is kept for a week. Ones without coordinates can't go on the map.
 export const nearbyQuery = (area: Point) =>
   queryOptions({
     queryKey: ['nearby', area.lat, area.lng],
-    queryFn: () => fetchNearbyMosques(area.lat, area.lng),
-    staleTime: WEEK,
-    retry: false,
-  });
-
-export const matchQuery = (mosque: NearbyMosque) =>
-  queryOptions({
-    queryKey: ['nearby-match', mosque.id],
-    queryFn: async () => (await matchMosque(mosque)) ?? null,
+    queryFn: async () =>
+      (await nearbyMosques(area.lat, area.lng)).filter(
+        (m): m is NearbyMosque => m.lat != null && m.lng != null,
+      ),
     staleTime: WEEK,
   });

@@ -6,6 +6,7 @@ import { UndoSnackbar, type UndoSnackbarHandle } from '@/components/platform/und
 import { SwipeToRemove } from '@/components/swipe-to-remove';
 import { Text } from '@/components/ui/text';
 import { useMosques } from '@/features/mosques/store';
+import { Attribution } from '@/features/prayers/components/attribution';
 import { MosqueRow } from '@/features/prayers/components/mosque-row';
 import { useTimetables } from '@/features/prayers/queries';
 import {
@@ -54,14 +55,14 @@ export default function Home() {
 
   // The screen follows the next prayer until the user picks one; a new "next" resets their pick.
   const auto = focus(
-    results.map((r) => r.data?.days ?? []),
+    results.map((r) => r.data ?? []),
     now,
   );
   const autoKey = `${auto.date}/${auto.prayer}`;
   const [picked, setPicked] = useState<{ prayer: Prayer; for: string }>();
   const prayer = picked?.for === autoKey ? picked.prayer : auto.prayer;
 
-  const days = results.map((r) => r.data && dayOn(r.data.days, auto.date));
+  const days = results.map((r) => r.data && dayOn(r.data, auto.date));
   const first = days.find(Boolean);
   const tabs = first
     ? PRAYERS.map((p) => ({ prayer: p, label: slot(first, p).label }))
@@ -114,7 +115,7 @@ export default function Home() {
         <View className="pt-2 pb-2">
           <Text className="text-muted-foreground px-5 text-center text-base">
             {dateLine.format(new Date(`${auto.date}T12:00:00Z`))}
-            {first ? ` · ${first.hijri.dayOfMonth} ${first.hijri.monthISO}` : ''}
+            {first?.hijri ? ` · ${first.hijri.day} ${first.hijri.month}` : ''}
           </Text>
           <View className="mt-4">
             <PrayerSelector
@@ -149,15 +150,18 @@ export default function Home() {
                   target={target}
                   onElapsed={refreshNow}
                   status={
-                    results[i].isPending
-                      ? 'Loading times…'
-                      : (results[i].error?.message ?? 'No times for this day')
+                    !m.masjid
+                      ? 'Masjidbox no longer lists this mosque. Swipe to remove it, or search for it again.'
+                      : results[i].isPending
+                        ? 'Loading times…'
+                        : (results[i].error?.message ?? 'No times for this day')
                   }
                 />
               </SwipeToRemove>
             </DragToReorder>
           ))}
         </Animated.View>
+        <Attribution mosques={mosques} />
       </ScrollView>
       <UndoSnackbar ref={snackbar} bottom={insets.bottom + 96} />
       <AddFab label="Add a mosque" bottom={insets.bottom + 16} onPress={() => router.push('/add')} />

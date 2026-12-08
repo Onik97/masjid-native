@@ -4,14 +4,14 @@ import { BottomSheet, Button, Host, Text } from '@expo/ui';
 export type MosqueSheetProps = {
   open: boolean;
   name: string;
-  /** What Masjid Box has for this mosque, or why there's nothing to add. */
+  /** The mosque's address. */
   detail: string;
   action?: { label: string; onPress: () => void; disabled?: boolean };
   onClose: () => void;
   scheme: 'dark' | 'light';
 };
 
-/** Non-Android fallback: the tapped mosque, its Masjid Box match and one action. */
+/** Non-Android fallback: the tapped mosque, its address and one action. */
 export function MosqueSheet({ open, name, detail, action, onClose, scheme }: MosqueSheetProps) {
   const t = THEME[scheme];
   return (

@@ -1,15 +1,18 @@
 import { MosqueSheet } from '@/components/platform/mosque-sheet';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { fetchTimetable } from '@/features/masjidbox/api';
 import { useMosques } from '@/features/mosques/store';
-import { distanceMetres } from '@/features/nearby/match';
-import type { NearbyMosque } from '@/features/nearby/overpass';
-import { matchQuery, nearbyQuery, usePosition, type Point } from '@/features/nearby/queries';
+import {
+  distanceMetres,
+  nearbyQuery,
+  usePosition,
+  type NearbyMosque,
+  type Point,
+} from '@/features/nearby/queries';
 import { useScheme } from '@/features/settings/store';
 import { MATERIAL_SEED } from '@/lib/theme';
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { MapPinIcon } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
@@ -22,7 +25,7 @@ const MAP_STYLE = {
 };
 const ME = '#5B8DEF';
 
-/** Mosques around the phone from OpenStreetMap: map on top, nearest first below, tap one to add it. */
+/** Mosques Masjidbox lists around the phone: map on top, nearest first below, tap one to add it. */
 export default function Nearby() {
   const scheme = useScheme();
   const position = usePosition();
@@ -77,11 +80,11 @@ export default function Nearby() {
                 </View>
                 <View className="flex-1">
                   <Text numberOfLines={2} className="text-base">
-                    {item.name ?? 'Mosque'}
+                    {item.name}
                   </Text>
-                  {!!(item.street || item.postcode) && (
+                  {!!item.address && (
                     <Text numberOfLines={1} className="text-muted-foreground text-sm">
-                      {[item.street, item.postcode].filter(Boolean).join(', ')}
+                      {item.address}
                     </Text>
                   )}
                 </View>
@@ -170,7 +173,7 @@ function MosqueMap({
   );
 }
 
-/** The tapped mosque: its Masjid Box match and the one thing to do next. */
+/** The tapped mosque and the one thing to do next. */
 function Selected({
   mosque,
   scheme,
@@ -181,53 +184,28 @@ function Selected({
   onClose: () => void;
 }) {
   const { mosques, add } = useMosques();
-  const match = useQuery(matchQuery(mosque));
-  const adding = useMutation({
-    mutationFn: async (slug: string) => {
-      await fetchTimetable({ slug }, new Date(), 1);
-      return slug;
-    },
-    onSuccess: (slug) => {
-      add({ id: slug, name: match.data?.name ?? mosque.name ?? 'Mosque', source: { slug } });
-      onClose();
-      router.dismissTo('/');
-    },
-  });
-  const pasteLink = { label: 'Add with their website link', onPress: () => router.back() };
-  const sheet = (detail: string, action?: { label: string; onPress: () => void; disabled?: boolean }) => (
+  const already = mosques.some((m) => m.masjid === mosque.id);
+  return (
     <MosqueSheet
       open
-      name={mosque.name ?? 'Mosque'}
-      detail={detail}
-      action={action}
+      name={mosque.name}
+      detail={mosque.address}
+      action={
+        already
+          ? { label: 'Added', onPress: onClose, disabled: true }
+          : {
+              label: 'Add mosque',
+              onPress: () => {
+                add({ id: mosque.id, name: mosque.name, masjid: mosque.id });
+                onClose();
+                router.dismissTo('/');
+              },
+            }
+      }
       onClose={onClose}
       scheme={scheme}
     />
   );
-
-  if (match.isPending) return sheet('Looking for its timetable on Masjid Box…');
-  if (match.isError)
-    return sheet("Couldn't reach Masjid Box.", { label: 'Try again', onPress: () => match.refetch() });
-  const found = match.data;
-  if (!found)
-    return sheet(
-      'No timetable on Masjid Box. If their website shows prayer times, add it with that link.',
-      pasteLink,
-    );
-  if (!found.open)
-    return sheet("Its Masjid Box timetable isn't public. Try adding it with their website link.", pasteLink);
-  if (mosques.some((m) => m.id === found.slug))
-    return sheet(`${found.name}, ${found.address}`, { label: 'Added', onPress: onClose, disabled: true });
-  if (adding.isError)
-    return sheet("Couldn't load its timetable. Try again.", {
-      label: 'Try again',
-      onPress: () => adding.mutate(found.slug),
-    });
-  return sheet(`${found.name}, ${found.address}`, {
-    label: adding.isPending ? 'Adding…' : 'Add mosque',
-    onPress: () => adding.mutate(found.slug),
-    disabled: adding.isPending,
-  });
 }
 
 function status(position: string, nearby: { isFetching: boolean; isError: boolean; isSuccess: boolean }) {
@@ -235,11 +213,9 @@ function status(position: string, nearby: { isFetching: boolean; isError: boolea
   if (position === 'denied')
     return 'Location is off for this app. Allow it in Settings, or search by name instead.';
   if (position === 'failed') return "Couldn't get your location. Search by name instead.";
-  if (nearby.isFetching)
-    return 'Looking for mosques near you. The first search in an area can take up to 30 seconds.';
-  if (nearby.isError)
-    return "Couldn't load the map's mosques. Check your connection, or search by name instead.";
-  return 'No mosques within 3 km on the map. Search by name instead.';
+  if (nearby.isFetching) return 'Looking for mosques near you…';
+  if (nearby.isError) return "Couldn't reach Masjidbox. Check your connection, or search by name instead.";
+  return 'Masjidbox lists no mosques near you. Search by name instead.';
 }
 
 function distance(metres: number) {

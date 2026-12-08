@@ -14,13 +14,13 @@ const TASK = 'refresh-reminders';
 TaskManager.defineTask(TASK, async () => {
   const { mosqueId, prayers, minutesBefore } = useReminders.getState();
   const mosque = useMosques.getState().mosques.find((m) => m.id === mosqueId);
-  if (!mosque || !prayers.length) return BackgroundTask.BackgroundTaskResult.Success;
+  if (!mosque?.masjid || !prayers.length) return BackgroundTask.BackgroundTaskResult.Success;
   try {
-    const { days } = await fetchTimetable(mosque.source, new Date(), 2);
+    const days = await fetchTimetable(mosque.masjid, new Date(), 2);
     await replaceReminders(reminderPlan(mosque.name, days, prayers, minutesBefore, new Date()));
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
-    // Offline or Masjid Box down: the alarms already scheduled stay as they are.
+    // Offline or Masjidbox down: the alarms already scheduled stay as they are.
     return BackgroundTask.BackgroundTaskResult.Failed;
   }
 });

@@ -1,16 +1,35 @@
-import { SourceSchema } from '@/features/masjidbox/api';
 import { storage } from '@/lib/storage';
 import { z } from 'zod';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-const MosqueSchema = z.object({ id: z.string(), name: z.string(), source: SourceSchema });
+/** `masjid` is the Masjidbox id (msj_…); a mosque saved before Masjidbox's new API has none until it is added again. */
+const MosqueSchema = z.object({ id: z.string(), name: z.string(), masjid: z.string().optional() });
 export type Mosque = z.infer<typeof MosqueSchema>;
 
-const DEFAULT_MOSQUES: Mosque[] = [
-  { id: 'suleymaniye', name: 'Suleymaniye', source: { key: 'PxlRvTyAKL9BxvCG_zoqR' } },
-  { id: 'sahabah', name: 'Sahabah', source: { key: 'qr5YbXShClECg8qrrg9sa' } },
-];
+const DEFAULT_MOSQUES: Mosque[] = [{ id: 'sahabah', name: 'Sahabah', masjid: 'msj_ds62039osv' }];
+
+// The old widget keys and slugs that have a known Masjidbox id. Suleymaniye isn't on the new API.
+const MIGRATED: Record<string, string> = { qr5YbXShClECg8qrrg9sa: 'msj_ds62039osv' };
+
+/** Version 1 stored `source: { key } | { slug }`; version 2 stores the Masjidbox id. */
+export function migrateMosques(stored: unknown) {
+  const old = z
+    .object({
+      mosques: z.array(
+        z.object({ id: z.string(), name: z.string(), source: z.record(z.string(), z.string()) }),
+      ),
+    })
+    .safeParse(stored);
+  if (!old.success) return stored;
+  return {
+    mosques: old.data.mosques.map(({ id, name, source }) => ({
+      id,
+      name,
+      masjid: MIGRATED[source.key ?? source.slug ?? ''],
+    })),
+  };
+}
 
 type MosquesState = {
   mosques: Mosque[];
@@ -43,9 +62,10 @@ export const useMosques = create<MosquesState>()(
     }),
     {
       name: 'mosques',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => storage),
       partialize: (s) => ({ mosques: s.mosques }),
+      migrate: (stored, version) => (version < 2 ? migrateMosques(stored) : stored) as MosquesState,
       // Stored JSON is untrusted: fall back to the defaults rather than render a malformed list.
       merge: (stored, current) => {
         const parsed = z.object({ mosques: z.array(MosqueSchema) }).safeParse(stored);
