@@ -10,27 +10,34 @@ export type NearbyMosque = MasjidInfo & Point;
 export type Position =
   { status: 'locating' | 'denied' | 'failed' } | { status: 'ready'; at: Point; area: Point };
 
-/** The phone's approximate position, asked for once when the screen opens. */
+/** The phone's approximate position, followed for as long as the screen is open. */
 export function usePosition(): Position {
   const [position, setPosition] = useState<Position>({ status: 'locating' });
   useEffect(() => {
     let live = true;
+    let watch: Location.LocationSubscription | undefined;
     const set = (p: Position) => live && setPosition(p);
-    (async () => {
-      if (!(await Location.requestForegroundPermissionsAsync()).granted) return set({ status: 'denied' });
-      const fix =
-        (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 })) ??
-        // Android may ask to switch on Location Accuracy here; approximate location needs it.
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() =>
-          Location.getLastKnownPositionAsync(),
-        ));
-      if (!fix) return set({ status: 'failed' });
+    const show = (fix: Location.LocationObject) => {
       const at = { lat: fix.coords.latitude, lng: fix.coords.longitude };
       // The lookup goes by the ~1 km square the phone is in, so nearby visits share one cached result.
       set({ status: 'ready', at, area: { lat: round(at.lat), lng: round(at.lng) } });
-    })().catch(() => set({ status: 'failed' }));
+    };
+    (async () => {
+      if (!(await Location.requestForegroundPermissionsAsync()).granted) return set({ status: 'denied' });
+      const recent = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 });
+      if (recent) show(recent);
+      // Android refreshes an approximate-only app's last known fix at most every 10 minutes, so always
+      // ask for a fresh one too. Android may ask to switch on Location Accuracy here; approximate location needs it.
+      show(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      watch = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.Balanced, distanceInterval: 100 },
+        show,
+      );
+      if (!live) watch.remove();
+    })().catch(() => live && setPosition((p) => (p.status === 'ready' ? p : { status: 'failed' })));
     return () => {
       live = false;
+      watch?.remove();
     };
   }, []);
   return position;

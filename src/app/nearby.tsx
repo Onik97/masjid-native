@@ -11,11 +11,11 @@ import {
 } from '@/features/nearby/queries';
 import { useScheme } from '@/features/settings/store';
 import { MATERIAL_SEED } from '@/lib/theme';
-import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
+import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { MapPinIcon } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -128,6 +128,14 @@ function MosqueMap({
       }) satisfies GeoJSON.FeatureCollection,
     [mosques],
   );
+  const camera = useRef<CameraRef>(null);
+  const centre = useRef(at);
+  useEffect(() => {
+    // Only follow a real move, so small fixes don't drag the map away from where it was panned.
+    if (distanceMetres(centre.current, at) < 500) return;
+    centre.current = at;
+    camera.current?.easeTo({ center: [at.lng, at.lat] });
+  }, [at]);
   const pin = { 'circle-color': MATERIAL_SEED, 'circle-stroke-color': '#FFFFFF' } as const;
   return (
     <Map
@@ -137,7 +145,10 @@ function MosqueMap({
       compass={false}
       // The list panel overlaps the map's bottom edge, so the credit sits at the top.
       attributionPosition={{ top: 8, right: 8 }}>
-      <Camera initialViewState={{ center: [at.lng, at.lat], zoom: 13, padding: { bottom: 24 } }} />
+      <Camera
+        ref={camera}
+        initialViewState={{ center: [at.lng, at.lat], zoom: 13, padding: { bottom: 24 } }}
+      />
       <GeoJSONSource
         id="mosques"
         data={pins}
