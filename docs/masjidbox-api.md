@@ -1,94 +1,54 @@
-# Masjid Box prayer times API
+# Where prayer times come from
 
-Both mosques publish their timetable through Masjid Box. Their websites embed the
-Masjid Box widget; this app calls the API the widget calls, directly.
+## Masjidbox v1 API
 
-## The call
+Every mosque except Suleymaniye comes from Masjidbox's developer API
+(<https://hub.masjidbox.com/docs>, and `https://hub.masjidbox.com/llms.txt` for agents).
+The old `api.masjidbox.com/1.0/masjidbox/landing/athany` endpoint answers 410 for
+every mosque since December 2026.
+
+- Base URL `https://hub.masjidbox.com/v1`, header `Authorization: Bearer <key>`.
+- The key is a **publishable** key (`mbx_pk_live_…`) with no allowed origins, so it
+  works from the phone. It's read from `EXPO_PUBLIC_MASJIDBOX_KEY` in `.env.local`
+  (gitignored), so this public repo doesn't hand its quota out. Without it every
+  call answers 401.
+- Calls the app makes (`src/features/masjidbox/api.ts`):
+
+| Call | Used for |
+|---|---|
+| `GET /masjids/{id}/prayer-times/monthly` (`?month=next` past month-end) | timetables |
+| `GET /masjids/{id}` | the attribution's report and claim links |
+| `GET /masjids/search?q=` | Add a mosque (name only, not postcode) |
+| `GET /masjids/nearby?lat=&lon=` | Near you |
+
+- Times are wall-clock `HH:mm` plus the mosque's IANA `timezone`; `zoned()` turns
+  them into ISO strings with that day's offset. `iqamah` is `null` for timetables
+  Masjidbox calculates; the athan stands in.
+- Mosques are identified by `msj_…` ids. Sahabah is `msj_ds62039osv`.
+- Quota: 3,600 requests an hour shared by every install, 600 a minute per key. A
+  429 carries `Retry-After`, and retrying earlier is refused, so 4xx responses
+  aren't retried.
+- **Attribution is the condition for free use**: every screen that shows times
+  says "Prayer times provided by Masjidbox" with each mosque's `links.report`
+  ("Report an error") and `links.claim` ("Claim this masjid"), on the same screen,
+  not behind a menu (`src/features/prayers/components/attribution.tsx`).
+
+## Suleymaniye's own website
+
+Suleymaniye is on Masjidbox, but has chosen not to share its times with other apps
+through the API. Its website reads its own endpoint, and so does the app
+(`src/features/suleymaniye/api.ts`):
 
 ```
-GET https://api.masjidbox.com/1.0/masjidbox/landing/athany?get=wg&key=<widgetKey>&days=<n>&begin=<ISO date>
+GET https://www.suleymaniye.org/api/prayer-times
 ```
 
-| Mosque | Widget key | Masjid Box slug |
-|---|---|---|
-| Suleymaniye (212-216 Kingsland Road, E2 8AX) | `PxlRvTyAKL9BxvCG_zoqR` | `suleymaniyemosque` |
-| Masjid as-Sahabah (295-297 Haggerston Road) | `qr5YbXShClECg8qrrg9sa` | `masjidsahabah` |
-
-- Send `apikey: JejYcMS7hsOsZTPDk2ZhKOAlW9IyQ6Px`. It is the public key in Masjid
-  Box's widget bundle, the same for every mosque; without it the origin answers
-  401. (A cached Cloudflare copy can answer 200 without it, which hides this when
-  testing with a URL that was already fetched.) The widget's `x-key`/`x-from`
-  headers aren't needed.
-- `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`, served
-  from Cloudflare's cache (~40 ms on a hit).
-- `days` is not capped at the widget's 9: 31 and 60 both work (~25 KB and ~45 KB).
-- `begin` is an ISO timestamp, e.g. `2026-10-16T00:00:00.000Z`.
-
-### Why the widget endpoint, not the slug endpoint
-
-`GET .../landing/athany/<slug>?get=at&days=&begin=` (what masjidbox.com's own
-prayer-times page uses) returns 404 for Suleymaniye, because their public Masjid
-Box page is switched off (`organization.athany.closed: true`). The widget
-endpoint works for both, so the app uses it for both.
-
-## Response
-
-```jsonc
-{
-  "organization": { "name": "...", "address": "...", "timezone": "Europe/London",
-                    "athany": { "slug": "...", "highlight": "athan" | "iqamah", "theme": "#4a90e2" } },
-  "timetable": [{
-    "date":    "2026-10-16T00:00:00+01:00",
-    "fajr":    "2026-10-16T06:15:00+01:00",   // athan (start) times, with offset
-    "sunrise": "...", "dhuhr": "...", "asr": "...", "maghrib": "...", "isha": "...",
-    "iqamah":  { "fajr": "...", "dhuhr": "...", "asr": "...", "maghrib": "...", "isha": "...",
-                 "jumuah": ["2026-10-16T13:30:00+01:00"] },
-    "jumuah":  ["2026-10-16T13:15:00+01:00"],
-    "hijri":   { "dayOfMonth": 5, "monthISO": "Jumada al-Ula", "year": 1448, ... },
-    "special": { "imsak": "...", "iftar": "..." }
-  }],
-  "widget": { ... },          // widget styling + ~60 translation strings, unused here
-  "isStale": false,
-  "settingLastUpdated": "2026-10-11T19:30:00.041Z"
-}
-```
-
-## Why suleymaniye.org is slow to show times
-
-The times sit at the end of a five-hop chain, each hop waiting on the last:
-
-1. A Wix page: 2.2 MB of HTML (340 KB compressed) and ~250 requests.
-2. A Wix "HTML embed" iframe on `filesusr.com`, whose script waits for that
-   iframe's `load` event before doing anything.
-3. `masjidbox.com/widgets/loader.js`, which waits a further `setTimeout` and then
-   loads `main.js`.
-4. `main.js` injects a second iframe, `masjidbox.com/w/<key>`, a full React app:
-   ~1 MB of JS compressed (4 MB decoded) plus Stripe for donations.
-5. That app finally makes the ~10 KB API call above.
-
-masjidsahabah.org runs the same widget (hops 3-5) on a lighter page.
-
-## Adding a mosque from a link
-
-`resolveLink` (`src/features/masjidbox/api.ts`) accepts a mosque website or a
-masjidbox.com link and looks for, in order:
-
-1. A widget key: `data-masjidbox-widget="<key>"` or `masjidbox.com/w/<key>`.
-2. A mosque slug: `masjidbox.com/<any localised prayer-times path>/<slug>`, e.g.
-   `masjidbox.com/prayer-times/shahporan`. The slug endpoint is
-   `GET .../landing/athany/<slug>?get=at&days=&begin=` and returns the same day
-   shape, with the name at the top level instead of under `organization`.
-
-A key wins when a page has both, because a key still works when the mosque's public
-page is switched off. Sites that load the widget late (Suleymaniye's Wix page only
-references its embed in a later JSON payload) can't be resolved from their HTML;
-paste the masjidbox.com link instead.
-
-## Searching by name
-
-`GET .../landing/search?keyword=<text>` (same `apikey` header) fuzzy-matches name
-and address, postcodes included, and returns at most 3 results:
-`id, name, address, slug, prayerTimes, ...`. Only `keyword` works; other parameter
-names return `[]`. `prayerTimes: null` means the public page is closed (Suleymaniye):
-its slug 404s and no widget key is returned, so those mosques still need a pasted
-link. The add page uses it for name and postcode search.
+- No key, `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`.
+- Not a documented API: the response is checked with Zod, and a changed shape
+  shows "suleymaniye.org changed its timetable. Update the app."
+- `calendar.days` covers about a week either side of today, with `adhan` and
+  `iqamah` per prayer (the `today` object spells it `athan`). No sunrise or Hijri
+  date per day.
+- On Fridays the calendar's dhuhr iqamah is the jumu'ah khutbah, so it's shown as
+  Jumuah.
+- Its rows credit "Times from suleymaniye.org" instead of Masjidbox.
