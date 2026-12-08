@@ -1,114 +1,189 @@
 import { z } from 'zod';
 import { localDate } from '@/features/prayers/times';
 
-// Every time is an ISO string carrying the mosque's own UTC offset, e.g. 2026-10-16T06:15:00+01:00.
-const time = z.string();
+const API = 'https://hub.masjidbox.com/v1';
+// A publishable key, made to ship inside the app; read from .env.local so this public repo doesn't hand its quota out.
+const KEY = process.env.EXPO_PUBLIC_MASJIDBOX_KEY;
 
-export const DaySchema = z.object({
-  date: time,
-  fajr: time,
-  sunrise: time,
-  dhuhr: time,
-  asr: time,
-  maghrib: time,
-  isha: time,
-  iqamah: z.object({
-    fajr: time,
-    dhuhr: time,
-    asr: time,
-    maghrib: time,
-    isha: time,
-    jumuah: z.array(time).optional(),
-  }),
-  jumuah: z.array(time).optional(),
-  hijri: z.object({ dayOfMonth: z.number(), monthISO: z.string(), year: z.number() }),
+/** One day at a mosque. Every time is an ISO string carrying the mosque's own UTC offset, e.g. 2026-10-16T06:15:00+01:00. */
+export type Day = {
+  date: string;
+  fajr: string;
+  sunrise: string;
+  dhuhr: string;
+  asr: string;
+  maghrib: string;
+  isha: string;
+  iqamah: { fajr: string; dhuhr: string; asr: string; maghrib: string; isha: string };
+  /** On a Friday, each jumu'ah congregation; it is called by dhuhr's athan. */
+  jumuah?: string[];
+  hijri?: { day: number; month: string };
+};
+
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
+const Times = z.object({ athan: hhmm, iqamah: hhmm.nullable() });
+const ScheduleDay = z.object({
+  date: z.string(),
+  hijri: z.object({ day: z.number(), month: z.number().min(1).max(12) }).optional(),
+  sunrise: hhmm,
+  prayers: z.object({ fajr: Times, dhuhr: Times, asr: Times, maghrib: Times, isha: Times }),
+  jumuah: z.array(hhmm).nullish(),
 });
-export type Day = z.infer<typeof DaySchema>;
-
-const TimetableResponse = z.object({
-  name: z.string().optional(),
-  organization: z.object({ name: z.string() }).optional(),
-  timetable: z.array(DaySchema),
+const Schedule = z.object({
+  timezone: z.string(),
+  period: z.object({ end: z.string() }),
+  data: z.array(ScheduleDay),
 });
 
-/** How Masjid Box identifies a mosque: its embeddable-widget key, or its public page slug. */
-export const SourceSchema = z.union([z.object({ key: z.string() }), z.object({ slug: z.string() })]);
-export type Source = z.infer<typeof SourceSchema>;
+const Masjid = z.object({
+  id: z.string(),
+  name: z.string(),
+  links: z.object({ report: z.string(), claim: z.string().optional() }),
+  location: z
+    .object({
+      address: z.string().optional(),
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+    })
+    .optional(),
+});
+const MasjidList = z.object({ data: z.array(Masjid) });
 
-const API = 'https://api.masjidbox.com/1.0/masjidbox/landing/athany';
-
-/** The mosque's name as Masjid Box has it, plus `days` days of times starting today. */
-export async function fetchTimetable(source: Source, from: Date, days = 31) {
-  const range = `days=${days}&begin=${localDate(from)}T00:00:00.000Z`;
-  // A widget key still works when a mosque has switched its public Masjid Box page off.
-  const url =
-    'key' in source ? `${API}?get=wg&key=${source.key}&${range}` : `${API}/${source.slug}?get=at&${range}`;
-  // Public key shipped in Masjid Box's own embeddable widget; the origin answers 401 without it.
-  const res = await fetch(url, { headers: { apikey: 'JejYcMS7hsOsZTPDk2ZhKOAlW9IyQ6Px' } });
-  if (res.status === 404) throw new Error("Masjid Box doesn't publish this mosque's timetable");
-  if (!res.ok) throw new Error(`Masjid Box answered ${res.status}`);
-  const body = TimetableResponse.parse(await res.json());
-  return { name: (body.organization?.name ?? body.name ?? '').trim(), days: body.timetable };
-}
-
-// First path segments on masjidbox.com that aren't a mosque page.
-const NOT_A_MOSQUE = new Set(['widgets', 'public', 'assets', 'screens', 'applications', 'pricing', 'one']);
-
-/** Finds a Masjid Box widget key or mosque slug in a pasted URL or a fetched web page. */
-export function findMasjidBox(text: string): Source | undefined {
-  const key =
-    text.match(/data-masjidbox-widget=["']([\w-]+)["']/)?.[1] ??
-    text.match(/masjidbox\.com\/w\/([\w-]+)/)?.[1];
-  if (key) return { key };
-  for (const [, section, slug] of text.matchAll(/masjidbox\.com\/([a-z-]+)\/([a-z0-9-]+)/g)) {
-    if (!NOT_A_MOSQUE.has(section)) return { slug };
+async function get(path: string): Promise<unknown> {
+  const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${KEY}` } });
+  if (!res.ok) {
+    const message =
+      res.status === 404
+        ? "Masjidbox doesn't list this mosque any more"
+        : res.status === 429
+          ? 'Masjidbox is busy. Try again in a minute.'
+          : `Masjidbox answered ${res.status}`;
+    // The status lets the query client skip retries that Masjidbox would refuse anyway.
+    throw Object.assign(new Error(message), { status: res.status });
   }
-  return undefined;
+  return res.json();
 }
 
-/** Turns a pasted mosque website or Masjid Box link into a source plus the mosque's name. */
-export async function resolveLink(input: string, now: Date) {
-  const url = /^https?:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`;
-  let source = findMasjidBox(url);
-  if (!source) {
-    const res = await fetch(url).catch(() => undefined);
-    if (!res?.ok) throw new Error("Couldn't open that link");
-    source = findMasjidBox(await res.text());
+const HIJRI_MONTHS = [
+  'Muharram',
+  'Safar',
+  "Rabi' al-Awwal",
+  "Rabi' al-Thani",
+  'Jumada al-Ula',
+  'Jumada al-Akhirah',
+  'Rajab',
+  "Sha'ban",
+  'Ramadan',
+  'Shawwal',
+  "Dhu al-Qi'dah",
+  'Dhu al-Hijjah',
+];
+
+const zones = new Map<string, Intl.DateTimeFormat>();
+
+/** Minutes `timeZone` is ahead of UTC at the instant `at`. */
+function offsetMinutes(at: number, timeZone: string) {
+  let format = zones.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+    });
+    zones.set(timeZone, format);
   }
-  if (!source) throw new Error('No Masjid Box timetable on that page. Try its masjidbox.com link.');
-  const { name } = await fetchTimetable(source, now, 1);
-  // Some mosques register their website as their name ("Suleymaniye.org").
-  return { source, name: name.replace(/\.(org|com|net|co\.uk|org\.uk|uk)$/i, '') };
+  const p = Object.fromEntries(format.formatToParts(at).map((part) => [part.type, Number(part.value)]));
+  // Some engines write midnight as hour 24.
+  return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute) - at) / 60_000);
 }
 
-const SearchResults = z.array(
-  z.object({
-    name: z.string(),
-    address: z.string().nullish(),
-    slug: z.string(),
-    // null when the mosque has switched its public Masjid Box page off; its slug then 404s.
-    prayerTimes: z.unknown().nullish(),
-  }),
-);
+const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Masjid Box's own name/address search. It returns at most three matches. */
-export async function searchMosques(keyword: string) {
-  const res = await fetch(
-    `https://api.masjidbox.com/1.0/masjidbox/landing/search?keyword=${encodeURIComponent(keyword)}`,
-    {
-      headers: { apikey: 'JejYcMS7hsOsZTPDk2ZhKOAlW9IyQ6Px' },
+/** A wall-clock `18:30` on `2026-12-08` in `timeZone`, as an ISO string with that zone's offset then. */
+export function zoned(date: string, time: string, timeZone: string) {
+  const wall = Date.parse(`${date}T${time}:00Z`);
+  // Read near a clock change, the first guess can be an hour out; the second read from it settles.
+  const offset = offsetMinutes(wall - offsetMinutes(wall, timeZone) * 60_000, timeZone);
+  const abs = Math.abs(offset);
+  return `${date}T${time}:00${offset < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+/** Masjidbox's wall-clock day turned into the app's `Day`. */
+function toDay(d: z.infer<typeof ScheduleDay>, timeZone: string): Day {
+  const at = (time: string) => zoned(d.date, time, timeZone);
+  // shortcut: calculated timetables have no iqamah, so the athan stands in; show "no iqamah" if such mosques get added.
+  const iqamah = (t: z.infer<typeof Times>) => at(t.iqamah ?? t.athan);
+  const { fajr, dhuhr, asr, maghrib, isha } = d.prayers;
+  const jumuah = d.jumuah?.length ? d.jumuah.map(at) : undefined;
+  return {
+    date: d.date,
+    fajr: at(fajr.athan),
+    sunrise: at(d.sunrise),
+    dhuhr: at(dhuhr.athan),
+    asr: at(asr.athan),
+    maghrib: at(maghrib.athan),
+    isha: at(isha.athan),
+    iqamah: {
+      fajr: iqamah(fajr),
+      dhuhr: iqamah(dhuhr),
+      asr: iqamah(asr),
+      maghrib: iqamah(maghrib),
+      isha: iqamah(isha),
     },
-  );
-  if (!res.ok) throw new Error(`Masjid Box answered ${res.status}`);
-  return SearchResults.parse(await res.json()).map((m) => ({
-    name: m.name.trim(),
-    address: m.address?.trim() ?? '',
-    slug: m.slug,
-    open: m.prayerTimes != null,
-  }));
+    jumuah,
+    hijri: d.hijri && { day: d.hijri.day, month: HIJRI_MONTHS[d.hijri.month - 1] },
+  };
 }
 
-/** Pasted text that looks like a link rather than a name to search for. */
-export function looksLikeLink(text: string) {
-  return /^https?:\/\//i.test(text.trim()) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text.trim());
+/** A Masjidbox schedule (a week or a month of times) as the app's days, plus the last day it covers. */
+export function parseSchedule(json: unknown) {
+  const { timezone, period, data } = Schedule.parse(json);
+  return { end: period.end, days: data.map((d) => toDay(d, timezone)) };
+}
+
+/** `days` days of a mosque's times starting today. Masjidbox serves only this month and next. */
+export async function fetchTimetable(masjid: string, from: Date, days = 31): Promise<Day[]> {
+  const first = localDate(from);
+  const last = localDate(new Date(from.getTime() + (days - 1) * 24 * 3600_000));
+  const path = `/masjids/${encodeURIComponent(masjid)}/prayer-times/monthly`;
+  const current = parseSchedule(await get(path));
+  const next = last > current.end ? parseSchedule(await get(`${path}?month=next`)).days : [];
+  return [...current.days, ...next].filter((d) => d.date >= first && d.date <= last);
+}
+
+export type MasjidInfo = {
+  id: string;
+  name: string;
+  address: string;
+  lat?: number;
+  lng?: number;
+  links: { report: string; claim?: string };
+};
+
+const info = (m: z.infer<typeof Masjid>): MasjidInfo => ({
+  id: m.id,
+  name: m.name.trim(),
+  address: m.location?.address?.trim() ?? '',
+  lat: m.location?.latitude,
+  lng: m.location?.longitude,
+  links: m.links,
+});
+
+/** One mosque, with the report and claim links its attribution needs. */
+export async function fetchMasjid(id: string) {
+  return info(Masjid.parse(await get(`/masjids/${encodeURIComponent(id)}`)));
+}
+
+/** Masjidbox's own name search, best match first. */
+export async function searchMosques(name: string) {
+  return MasjidList.parse(await get(`/masjids/search?q=${encodeURIComponent(name)}`)).data.map(info);
+}
+
+/** The mosques Masjidbox lists around a point, nearest first. */
+export async function nearbyMosques(lat: number, lng: number) {
+  return MasjidList.parse(await get(`/masjids/nearby?lat=${lat}&lon=${lng}`)).data.map(info);
 }

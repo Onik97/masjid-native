@@ -35,12 +35,7 @@ export function clock(iso: string): string {
 export function slots(day: Day): Slot[] {
   return PRAYERS.map((prayer) => {
     if (prayer === 'dhuhr' && day.jumuah?.length) {
-      return {
-        prayer,
-        label: 'Jumuah',
-        athan: day.jumuah[0],
-        iqamah: day.iqamah.jumuah?.[0] ?? day.iqamah.dhuhr,
-      };
+      return { prayer, label: 'Jumuah', athan: day.dhuhr, iqamah: day.jumuah[0] };
     }
     return { prayer, label: LABELS[prayer], athan: day[prayer], iqamah: day.iqamah[prayer] };
   });

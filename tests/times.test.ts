@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test';
-import { DaySchema } from '../src/features/masjidbox/api';
+import { parseSchedule, zoned } from '../src/features/masjidbox/api';
 import {
   clock,
   countdown,
@@ -14,8 +14,9 @@ import {
 import { reminderPlan } from '../src/features/reminders/plan';
 import fixture from './suleymaniye-2026-10-16.json';
 
-// Parsing through the real schema also proves it still accepts what Masjid Box sends.
-const days = DaySchema.array().parse(fixture);
+// Suleymaniye's real times for two days, in the shape of Masjidbox's monthly schedule. Parsing them
+// through the real schema checks the conversion to offset times as well.
+const { days } = parseSchedule(fixture);
 const [friday, saturday] = days;
 
 test('opens on the soonest iqamah ahead, then tomorrow Fajr once Isha has started', () => {
@@ -97,4 +98,20 @@ test('countdown aims at the athan while it is ahead and shown, then the iqamah',
 test('a reminder already counting down stays planned until its iqamah, so a reschedule can still end it', () => {
   const plan = reminderPlan('Suleymaniye', days, ['isha'], 15, new Date('2026-10-16T20:05:00+01:00'));
   expect(new Date(plan[0].iqamah).toISOString()).toBe('2026-10-16T19:15:00.000Z');
+});
+
+test('wall-clock times get the offset of their own day, either side of a clock change', () => {
+  expect(days[0].fajr).toBe('2026-10-16T06:15:00+01:00');
+  // London leaves BST at 02:00 on 25 October 2026 and starts it at 01:00 on 28 March 2027.
+  expect(zoned('2026-10-24', '23:30', 'Europe/London')).toBe('2026-10-24T23:30:00+01:00');
+  expect(zoned('2026-10-25', '05:30', 'Europe/London')).toBe('2026-10-25T05:30:00+00:00');
+  expect(zoned('2027-03-28', '05:30', 'Europe/London')).toBe('2027-03-28T05:30:00+01:00');
+  expect(zoned('2026-12-08', '18:30', 'America/New_York')).toBe('2026-12-08T18:30:00-05:00');
+  expect(zoned('2026-12-08', '18:30', 'Asia/Kolkata')).toBe('2026-12-08T18:30:00+05:30');
+});
+
+test('a calculated timetable has no iqamah, so the athan stands in', () => {
+  const calculated: { data: { prayers: { isha: { iqamah: string | null } } }[] } = structuredClone(fixture);
+  calculated.data[1].prayers.isha.iqamah = null;
+  expect(parseSchedule(calculated).days[1].iqamah.isha).toBe(parseSchedule(calculated).days[1].isha);
 });

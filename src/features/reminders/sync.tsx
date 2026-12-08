@@ -11,7 +11,8 @@ import { useReminders } from './store';
 export function ReminderSync() {
   const { mosqueId, prayers, minutesBefore } = useReminders();
   // No fallback to another mosque: removing the reminder mosque pauses reminders, and Undo resumes them.
-  const mosque = useMosques((s) => s.mosques.find((m) => m.id === mosqueId));
+  // One Masjidbox no longer lists pauses them too, rather than leaving alarms at its old times.
+  const mosque = useMosques((s) => s.mosques.find((m) => m.id === mosqueId && m.masjid));
   const { data } = useQuery(
     mosque && prayers.length
       ? timetableQuery(mosque)
@@ -28,7 +29,7 @@ export function ReminderSync() {
       replaceReminders([]);
       return;
     }
-    if (data) replaceReminders(reminderPlan(mosque.name, data.days, prayers, minutesBefore, new Date()));
+    if (data) replaceReminders(reminderPlan(mosque.name, data, prayers, minutesBefore, new Date()));
   }, [mosque, data, prayers, minutesBefore]);
 
   return null;

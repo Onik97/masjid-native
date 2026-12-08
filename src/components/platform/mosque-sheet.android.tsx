@@ -4,7 +4,7 @@ import { Button, Column, Text } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
 import type { MosqueSheetProps } from './mosque-sheet';
 
-/** Material 3 modal bottom sheet for a tapped mosque: name, its Masjid Box match, one filled action. */
+/** Material 3 modal bottom sheet for a tapped mosque: name, address, one filled action. */
 export function MosqueSheet({ open, name, detail, action, onClose, scheme }: MosqueSheetProps) {
   const t = THEME[scheme];
   return (
