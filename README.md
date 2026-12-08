@@ -1,12 +1,11 @@
 # masjid-native
 
 Today's prayer times for the mosques you follow, one row per mosque for the
-prayer you pick, plus optional reminders before iqamah. Add any mosque that
-publishes its timetable on Masjid Box by searching its name or postcode, or by
-pasting its website or masjidbox.com link.
+prayer you pick, plus optional reminders before iqamah. Add any mosque on
+Masjidbox by searching its name, or find one on a map near you.
 
-Times come straight from the Masjid Box API
-([docs/masjidbox-api.md](docs/masjidbox-api.md)), are cached on the phone, and
+Times come from Masjidbox's API, and Suleymaniye's from its own website
+([docs/masjidbox-api.md](docs/masjidbox-api.md)). They're cached on the phone, and
 refresh when the app comes back to the foreground. Expo + React Native; Android
 first, nothing Android-only, so iOS can follow.
 
@@ -20,12 +19,13 @@ latest release and offers each new one. Or download the APK from
 ## Code layout
 
 ```
-src/app/                 routes only (expo-router): index, add (search/paste), nearby (map), settings
-src/features/masjidbox/  API client: Zod schemas, timetable fetch, link → mosque resolution
+src/app/                 routes only (expo-router): index, add (search), nearby (map), settings
+src/features/masjidbox/  Masjidbox v1 client: Zod schemas, timetables, search, nearby
+src/features/suleymaniye/ Suleymaniye's times from its own website
 src/features/prayers/    pure prayer-time logic, the timetable query, home screen components
 src/features/mosques/    the followed-mosques store (Zustand, persisted)
 src/features/reminders/  reminder plan (pure), settings store, Android alarm scheduling
-src/features/nearby/     mosques around the phone (OpenStreetMap) matched to Masjid Box
+src/features/nearby/     the phone's position and the Masjidbox mosques around it
 src/lib/                 query client + persister, on-device storage, small hooks
 src/components/platform/ native Android controls (@expo/ui Compose) with cross-platform fallbacks
 src/components/ui/       React Native Reusables components
@@ -37,11 +37,14 @@ src/components/ui/       React Native Reusables components
   stores, validated with Zod when read back.
 - `prayers/times.ts` and `reminders/plan.ts` are pure, and `bun test` covers them.
 
+Builds need the Masjidbox key in `.env.local` (gitignored):
+`EXPO_PUBLIC_MASJIDBOX_KEY=mbx_pk_live_…`.
+
 ```sh
 bun install
 bun run android      # build and install a debug build on a device/emulator
 bun start            # Metro, for an installed debug build
-bun test             # prayer-time, reminder and link-parsing logic
+bun test             # prayer-time, reminder, timetable and migration logic
 bun run typecheck
 ```
 
@@ -87,8 +90,8 @@ new APK. Elsewhere reminders fall back to plain `expo-notifications`.
 ## Mosques near you
 
 Add → "Mosques near you" asks for approximate location (precise location is
-blocked in `app.json`), looks up mosques within 3 km on OpenStreetMap, and shows
-them on a map (MapLibre, OpenFreeMap tiles, no key) and as a list. Tapping one
-searches Masjid Box by its name and offers it only when the address agrees
-(`src/features/nearby/match.ts`). Lookups are cached on the phone for a week per
-~1 km area. See `docs/specs/mosques-near-me.md` for the limits.
+blocked in `app.json`), asks Masjidbox for the mosques around it, and shows them
+on a map (MapLibre, OpenFreeMap tiles, no key) and as a list; tap one to add it.
+The position follows the phone while the screen is open, in steps of up to 10
+minutes, since Android refreshes approximate location that often. Lookups are
+cached on the phone for a week per ~1 km area.

@@ -1,5 +1,8 @@
 # Spec: Mosques near me
 
+> Superseded in 1.2.0: Masjidbox's v1 API has a nearby search, so the
+> OpenStreetMap lookup and matching below are gone. Kept for the history.
+
 ## Objective
 
 From the Add page, show the mosques around the phone on a map, so adding a local
