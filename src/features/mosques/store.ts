@@ -7,7 +7,10 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 const MosqueSchema = z.object({ id: z.string(), name: z.string(), masjid: z.string().optional() });
 export type Mosque = z.infer<typeof MosqueSchema>;
 
-const DEFAULT_MOSQUES: Mosque[] = [{ id: 'sahabah', name: 'Sahabah', masjid: 'msj_ds62039osv' }];
+/** Not on Masjidbox's API; its times come from its own website, keyed by this id. */
+export const SULEYMANIYE: Mosque = { id: 'suleymaniye', name: 'Suleymaniye' };
+
+const DEFAULT_MOSQUES: Mosque[] = [SULEYMANIYE, { id: 'sahabah', name: 'Sahabah', masjid: 'msj_ds62039osv' }];
 
 // The old widget keys and slugs that have a known Masjidbox id. Suleymaniye isn't on the new API.
 const MIGRATED: Record<string, string> = { qr5YbXShClECg8qrrg9sa: 'msj_ds62039osv' };

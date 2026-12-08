@@ -1,0 +1,144 @@
+{
+  "today": {
+    "date": "2026-12-08",
+    "prayers": {
+      "fajr": {
+        "athan": "06:45",
+        "iqamah": "07:00"
+      },
+      "dhuhr": {
+        "athan": "12:20",
+        "iqamah": "12:35"
+      },
+      "asr": {
+        "athan": "13:45",
+        "iqamah": "14:00"
+      },
+      "maghrib": {
+        "athan": "15:59",
+        "iqamah": "15:59"
+      },
+      "isha": {
+        "athan": "18:15",
+        "iqamah": "18:30"
+      }
+    },
+    "sunrise": "07:49",
+    "jumuahServices": [
+      {
+        "adhan": "12:20",
+        "khutbah": "12:35"
+      }
+    ]
+  },
+  "calendar": {
+    "timezone": "Europe/London",
+    "days": [
+      {
+        "date": "2026-12-09",
+        "prayers": {
+          "fajr": {
+            "adhan": "06:45",
+            "iqamah": "07:00"
+          },
+          "dhuhr": {
+            "adhan": "12:20",
+            "iqamah": "12:35"
+          },
+          "asr": {
+            "adhan": "13:45",
+            "iqamah": "14:00"
+          },
+          "maghrib": {
+            "adhan": "15:59",
+            "iqamah": "15:59"
+          },
+          "isha": {
+            "adhan": "18:15",
+            "iqamah": "18:30"
+          }
+        }
+      },
+      {
+        "date": "2026-12-10",
+        "prayers": {
+          "fajr": {
+            "adhan": "06:45",
+            "iqamah": "07:00"
+          },
+          "dhuhr": {
+            "adhan": "12:20",
+            "iqamah": "12:35"
+          },
+          "asr": {
+            "adhan": "13:45",
+            "iqamah": "14:00"
+          },
+          "maghrib": {
+            "adhan": "15:59",
+            "iqamah": "15:59"
+          },
+          "isha": {
+            "adhan": "18:15",
+            "iqamah": "18:30"
+          }
+        }
+      },
+      {
+        "date": "2026-12-11",
+        "prayers": {
+          "fajr": {
+            "adhan": "06:45",
+            "iqamah": "07:00"
+          },
+          "dhuhr": {
+            "adhan": "12:20",
+            "iqamah": "12:35"
+          },
+          "asr": {
+            "adhan": "13:45",
+            "iqamah": "14:00"
+          },
+          "maghrib": {
+            "adhan": "15:59",
+            "iqamah": "15:59"
+          },
+          "isha": {
+            "adhan": "18:15",
+            "iqamah": "18:30"
+          }
+        }
+      },
+      {
+        "date": "2026-12-12",
+        "prayers": {
+          "fajr": {
+            "adhan": "06:45",
+            "iqamah": "07:00"
+          },
+          "dhuhr": {
+            "adhan": "12:20",
+            "iqamah": "12:35"
+          },
+          "asr": {
+            "adhan": "13:45",
+            "iqamah": "14:00"
+          },
+          "maghrib": {
+            "adhan": "15:59",
+            "iqamah": "15:59"
+          },
+          "isha": {
+            "adhan": "18:15",
+            "iqamah": "18:30"
+          }
+        }
+      }
+    ]
+  },
+  "refreshedAt": "2026-12-08T12:27:55.321Z",
+  "sources": {
+    "today": true,
+    "calendar": true
+  }
+}

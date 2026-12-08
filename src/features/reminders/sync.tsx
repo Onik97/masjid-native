@@ -1,5 +1,5 @@
 import { useMosques } from '@/features/mosques/store';
-import { timetableQuery } from '@/features/prayers/queries';
+import { timesSource, timetableQuery } from '@/features/prayers/queries';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { keepRemindersFresh } from './background';
@@ -12,7 +12,7 @@ export function ReminderSync() {
   const { mosqueId, prayers, minutesBefore } = useReminders();
   // No fallback to another mosque: removing the reminder mosque pauses reminders, and Undo resumes them.
   // One Masjidbox no longer lists pauses them too, rather than leaving alarms at its old times.
-  const mosque = useMosques((s) => s.mosques.find((m) => m.id === mosqueId && m.masjid));
+  const mosque = useMosques((s) => s.mosques.find((m) => m.id === mosqueId && timesSource(m)));
   const { data } = useQuery(
     mosque && prayers.length
       ? timetableQuery(mosque)

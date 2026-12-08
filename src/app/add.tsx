@@ -1,7 +1,7 @@
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { searchMosques } from '@/features/masjidbox/api';
-import { useMosques } from '@/features/mosques/store';
+import { SULEYMANIYE, useMosques } from '@/features/mosques/store';
 import { useScheme } from '@/features/settings/store';
 import { THEME } from '@/lib/theme';
 import { useQuery } from '@tanstack/react-query';
@@ -30,7 +30,14 @@ export default function Add() {
     staleTime: 5 * 60_000,
   });
 
-  const added = new Set(mosques.map((m) => m.masjid));
+  // Masjidbox's search never returns Suleymaniye, so it is matched here by name.
+  const results = [
+    ...(query.length >= 2 && SULEYMANIYE.name.toLowerCase().includes(query.toLowerCase())
+      ? [{ ...SULEYMANIYE, address: 'Hackney, London' }]
+      : []),
+    ...(search.data ?? []).map((m) => ({ id: m.id, name: m.name, address: m.address, masjid: m.id })),
+  ];
+  const added = new Set(mosques.flatMap((m) => [m.id, m.masjid]));
 
   return (
     <View className="bg-background flex-1">
@@ -49,7 +56,7 @@ export default function Add() {
         }}
       />
       <FlatList
-        data={search.data ?? []}
+        data={results}
         keyExtractor={(m) => m.id}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
@@ -86,7 +93,7 @@ export default function Add() {
               trailing={already ? 'Added' : undefined}
               disabled={already}
               onPress={() => {
-                add({ id: item.id, name: item.name, masjid: item.id });
+                add({ id: item.id, name: item.name, masjid: item.masjid });
                 router.back();
               }}
             />

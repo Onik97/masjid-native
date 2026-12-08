@@ -9,7 +9,8 @@ const KEY = process.env.EXPO_PUBLIC_MASJIDBOX_KEY;
 export type Day = {
   date: string;
   fajr: string;
-  sunrise: string;
+  /** Masjidbox only; Suleymaniye's calendar has no sunrise. */
+  sunrise?: string;
   dhuhr: string;
   asr: string;
   maghrib: string;
@@ -20,7 +21,7 @@ export type Day = {
   hijri?: { day: number; month: string };
 };
 
-const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
+export const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
 const Times = z.object({ athan: hhmm, iqamah: hhmm.nullable() });
 const ScheduleDay = z.object({
   date: z.string(),
