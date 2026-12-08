@@ -8,7 +8,7 @@ import { Text } from '@/components/ui/text';
 import { useMosques } from '@/features/mosques/store';
 import { Attribution } from '@/features/prayers/components/attribution';
 import { MosqueRow } from '@/features/prayers/components/mosque-row';
-import { useTimetables } from '@/features/prayers/queries';
+import { timesSource, useTimetables } from '@/features/prayers/queries';
 import {
   clock,
   dayOn,
@@ -150,7 +150,7 @@ export default function Home() {
                   target={target}
                   onElapsed={refreshNow}
                   status={
-                    !m.masjid
+                    !timesSource(m)
                       ? 'Masjidbox no longer lists this mosque. Swipe to remove it, or search for it again.'
                       : results[i].isPending
                         ? 'Loading times…'

@@ -1,5 +1,5 @@
 import { Text } from '@/components/ui/text';
-import type { Mosque } from '@/features/mosques/store';
+import { SULEYMANIYE, type Mosque } from '@/features/mosques/store';
 import { useQueries } from '@tanstack/react-query';
 import { Linking, View } from 'react-native';
 import { masjidQuery } from '../queries';
@@ -11,12 +11,15 @@ import { masjidQuery } from '../queries';
 export function Attribution({ mosques }: { mosques: Mosque[] }) {
   const listed = mosques.filter((m): m is Mosque & { masjid: string } => !!m.masjid);
   const masjids = useQueries({ queries: listed.map((m) => masjidQuery(m.masjid)) });
+  const suleymaniye = mosques.find((m) => m.id === SULEYMANIYE.id);
 
   return (
     <View className="mx-6 mt-4 gap-1">
-      <Text className="text-muted-foreground text-sm">
-        Prayer times provided by <Link url="https://masjidbox.com">Masjidbox</Link>
-      </Text>
+      {listed.length > 0 && (
+        <Text className="text-muted-foreground text-sm">
+          Prayer times provided by <Link url="https://masjidbox.com">Masjidbox</Link>
+        </Text>
+      )}
       {listed.map((m, i) => {
         const links = masjids[i].data?.links;
         if (!links) return null;
@@ -32,6 +35,11 @@ export function Attribution({ mosques }: { mosques: Mosque[] }) {
           </Text>
         );
       })}
+      {suleymaniye && (
+        <Text className="text-muted-foreground text-sm">
+          {suleymaniye.name} · Times from <Link url="https://www.suleymaniye.org">suleymaniye.org</Link>
+        </Text>
+      )}
     </View>
   );
 }

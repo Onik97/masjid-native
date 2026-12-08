@@ -12,7 +12,9 @@ import {
   until,
 } from '../src/features/prayers/times';
 import { reminderPlan } from '../src/features/reminders/plan';
+import { parseSite } from '../src/features/suleymaniye/api';
 import fixture from './suleymaniye-2026-10-16.json';
+import site from './suleymaniye-site-2026-12-08.json';
 
 // Suleymaniye's real times for two days, in the shape of Masjidbox's monthly schedule. Parsing them
 // through the real schema checks the conversion to offset times as well.
@@ -114,4 +116,22 @@ test('a calculated timetable has no iqamah, so the athan stands in', () => {
   const calculated: { data: { prayers: { isha: { iqamah: string | null } } }[] } = structuredClone(fixture);
   calculated.data[1].prayers.isha.iqamah = null;
   expect(parseSchedule(calculated).days[1].iqamah.isha).toBe(parseSchedule(calculated).days[1].isha);
+});
+
+test("Suleymaniye's site calendar maps from today for the days asked, Friday's dhuhr iqamah as Jumuah", () => {
+  // The fixture runs Wednesday the 9th to Saturday the 12th and spells athan as adhan.
+  const [thursday, friday, ...rest] = parseSite(site, new Date('2026-12-10T09:00:00Z'), 2);
+  expect(rest).toEqual([]);
+  expect(thursday).toMatchObject({
+    date: '2026-12-10',
+    fajr: '2026-12-10T06:45:00+00:00',
+    iqamah: { fajr: '2026-12-10T07:00:00+00:00' },
+    jumuah: undefined,
+  });
+  expect(slots(friday)[1]).toMatchObject({
+    label: 'Jumuah',
+    athan: '2026-12-11T12:20:00+00:00',
+    iqamah: '2026-12-11T12:35:00+00:00',
+  });
+  expect(() => parseSite({ today: site.today }, new Date(), 2)).toThrow('suleymaniye.org changed');
 });

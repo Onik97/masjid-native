@@ -1,5 +1,5 @@
-import { fetchTimetable } from '@/features/masjidbox/api';
 import { useMosques } from '@/features/mosques/store';
+import { timesSource } from '@/features/prayers/queries';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { replaceReminders } from './notifications';
@@ -14,13 +14,14 @@ const TASK = 'refresh-reminders';
 TaskManager.defineTask(TASK, async () => {
   const { mosqueId, prayers, minutesBefore } = useReminders.getState();
   const mosque = useMosques.getState().mosques.find((m) => m.id === mosqueId);
-  if (!mosque?.masjid || !prayers.length) return BackgroundTask.BackgroundTaskResult.Success;
+  const source = mosque && timesSource(mosque);
+  if (!source || !prayers.length) return BackgroundTask.BackgroundTaskResult.Success;
   try {
-    const days = await fetchTimetable(mosque.masjid, new Date(), 2);
+    const days = await source(new Date(), 2);
     await replaceReminders(reminderPlan(mosque.name, days, prayers, minutesBefore, new Date()));
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
-    // Offline or Masjidbox down: the alarms already scheduled stay as they are.
+    // Offline or the times' source down: the alarms already scheduled stay as they are.
     return BackgroundTask.BackgroundTaskResult.Failed;
   }
 });

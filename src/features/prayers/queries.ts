@@ -1,12 +1,22 @@
 import { fetchMasjid, fetchTimetable } from '@/features/masjidbox/api';
-import type { Mosque } from '@/features/mosques/store';
+import { SULEYMANIYE, type Mosque } from '@/features/mosques/store';
+import { fetchSuleymaniye } from '@/features/suleymaniye/api';
 import { queryOptions, skipToken, useQueries } from '@tanstack/react-query';
 
-export const timetableQuery = (mosque: Mosque) =>
-  queryOptions({
-    queryKey: ['timetable', mosque.masjid],
-    queryFn: mosque.masjid ? () => fetchTimetable(mosque.masjid!, new Date()) : skipToken,
+/** How to fetch a mosque's times, or undefined for one saved before Masjidbox's new API. */
+export function timesSource(mosque: Mosque) {
+  if (mosque.id === SULEYMANIYE.id) return fetchSuleymaniye;
+  const { masjid } = mosque;
+  return masjid ? (from: Date, days?: number) => fetchTimetable(masjid, from, days) : undefined;
+}
+
+export const timetableQuery = (mosque: Mosque) => {
+  const source = timesSource(mosque);
+  return queryOptions({
+    queryKey: ['timetable', mosque.masjid ?? mosque.id],
+    queryFn: source ? () => source(new Date()) : skipToken,
   });
+};
 
 export function useTimetables(mosques: Mosque[]) {
   return useQueries({ queries: mosques.map(timetableQuery) });

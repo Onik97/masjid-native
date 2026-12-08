@@ -16,7 +16,7 @@ type RemindersState = ReminderSettings & { update: (patch: Partial<ReminderSetti
 export const useReminders = create<RemindersState>()(
   persist(
     (set) => ({
-      mosqueId: 'sahabah',
+      mosqueId: 'suleymaniye',
       prayers: [],
       minutesBefore: 15,
       update: (patch) => set(patch),
