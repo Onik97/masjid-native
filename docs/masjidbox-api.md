@@ -14,12 +14,12 @@ every mosque since December 2026.
   call answers 401.
 - Calls the app makes (`src/features/masjidbox/api.ts`):
 
-| Call | Used for |
-|---|---|
-| `GET /masjids/{id}/prayer-times/monthly` (`?month=next` past month-end) | timetables |
-| `GET /masjids/{id}` | the attribution's report and claim links |
-| `GET /masjids/search?q=` | Add a mosque (name only, not postcode) |
-| `GET /masjids/nearby?lat=&lon=` | Near you |
+| Call                                                                    | Used for                                 |
+| ----------------------------------------------------------------------- | ---------------------------------------- |
+| `GET /masjids/{id}/prayer-times/monthly` (`?month=next` past month-end) | timetables                               |
+| `GET /masjids/{id}`                                                     | the attribution's report and claim links |
+| `GET /masjids/search?q=`                                                | Add a mosque (name only, not postcode)   |
+| `GET /masjids/nearby?lat=&lon=`                                         | Near you                                 |
 
 - Times are wall-clock `HH:mm` plus the mosque's IANA `timezone`; `zoned()` turns
   them into ISO strings with that day's offset. `iqamah` is `null` for timetables
